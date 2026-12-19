@@ -150,9 +150,25 @@ Wan2.2 官方仓库的 `wan/modules/animate/preprocess/preprocess_data.py`（ViT
 **但步数不是「自然度」的解**：30 步版与 20 步版观感几乎一样，运动帧差 1.72 vs 1.74。
 加步数只改了细节，没改「动作幅度小、略显僵」这件事。
 
+### 4.7 seed 影响巨大（比步数重要得多）
+
+同一参考图、同一骨架、同 20 步 + Cache，只换 seed：
+
+| seed | 耗时 | 运动帧差 | 观感 |
+|---|---|---|---|
+| 42 | 984 s（无缓存） | 1.74 | 站桩、小幅挥手、偏僵 |
+| **7** | 662 s（Cache） | **3.48** | 手臂张开、嘴会张、明显更有活力 |
+| 123 | — | — | 跑到 507 s 时被会话回收掐掉，没拿到 |
+
+**换 seed 导致的运动量差异（2 倍）远大于 20→30 步的变化（1.72 vs 1.74）。**
+想「更自然」：多刷几个 seed 挑片，比加步数划算。脚本 `scripts/comfy_wananimate2_cache_param.py` 支持
+`argv[6]=pose_strength`、`argv[7]=reference_image_strength` 调参。
+
+seed7 成片：`wananim2_mycat_real_upright_seed7.mp4`（662 秒）。
+
 ### 4.6 Colab 会话寿命是硬约束（实测）
 
-L4 会话从创建起 **≈36 分钟**被回收（正在跑任务也一样，`No active sessions found`、隧道 530、`/content` 清空）。
+L4 会话从创建起 **约 27–36 分钟**被回收（正在跑任务也一样，`No active sessions found`、隧道 530、`/content` 清空）。
 所以一条任务必须在「剩余寿命」内完成：装环境 3–5 分钟（克隆 + pip + 下权重 1–2 分钟）后只剩 ~30 分钟
 → 20 步（16 分钟）可以，30 步无缓存（24 分钟）会来不及。
 → 想跑 30 步就上 `WanAnimate2Cache`（920 秒）；或者拆成多个 20 步的短任务跑完立刻下载。
@@ -218,6 +234,7 @@ scripts/
   comfy_kontext_upright.py  Flux Kontext：真猫照片 → 直立全身照
   comfy_wananimate2.py      WanAnimate2ToVideo：参考图 + 骨架 → 动作迁移成片
   comfy_wananimate2_cache.py 同上 + WanAnimate2Cache（30 步 920 秒）
+  comfy_wananimate2_cache_param.py 参数化版（argv[6] pose_strength, argv[7] reference_image_strength）
   crop_follow.py            PIL 逐帧跟踪左右舞者 → 640×720 跟随裁切
   compose_final.py          合成：擦白模 → u2net 抠像贴回（需 rembg）
 workflows/
@@ -227,6 +244,7 @@ workflows/
 images/                     对比图（见上面「先看结果」）
 wananim2_mycat_real_upright.mp4         真实产物（20 步）
 wananim2_mycat_real_upright_s30cache.mp4 真实产物（30 步 + Cache）
+wananim2_mycat_real_upright_seed7.mp4   真实产物（seed 7，Cache，运动量最大）
 ```
 
 用法举例（改掉 `BASE` 为你自己的 tunnel 地址）：
@@ -246,7 +264,9 @@ python scripts/comfy_api_t2i.py https://<your-tunnel>.trycloudflare.com "a cat s
   下一步实验方向：steps 30、换 seed、调 `pose_strength` / `reference_image_strength`。
 - 只跑了左舞者（狸花猫），双猫（右舞者 + 橘猫）还没合成回原片。
 - steps 30 + WanAnimate2Cache 已跑完（920 秒）：和 20 步观感一致，**步数不是自然度瓶颈**。
-  「不自然」更可能来自骨架动作幅度小 / int8 权重，下一步可以试换 seed、调 pose_strength、换蒸馏权重。
+- **seed 7（Cache，662 秒）运动量翻倍（3.48 vs 1.74）**，观感更有活力 → 下一步多刷 seed 挑片，
+  或调 `pose_strength` / `reference_image_strength`（脚本参数已留好）。
+- seed 123 的对照跑到 507 秒被会话回收掐掉；每次重建后能跑 1–2 条 20 步（Cache）。
 
 ---
 
