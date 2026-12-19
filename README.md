@@ -134,6 +134,29 @@ Wan2.2 官方仓库的 `wan/modules/animate/preprocess/preprocess_data.py`（ViT
 - 输出 81 帧 2.7 秒 528×704
 - 比 Modal 的 A100 80G（5 分钟一条）慢 3 倍，但走的是 Colab 订阅额度，不另花钱
 
+### 4.5 加速：WanAnimate2Cache（30 步压进会话寿命内）
+
+把 `WanAnimate2Cache` 插在 `ModelSamplingSD3` 与 `KSampler` 之间（inputs: `model` / `device=cpu` / `dtype=default`），
+它会缓存 pose 视频的 per-block 激活，省掉每个采样步重复算 pose 分支：
+
+| 配置 | 耗时 |
+|---|---|
+| 20 步，无缓存 | 984 秒 |
+| **30 步 + 缓存** | **920 秒** |
+
+代价：~12.5 GB 系统 RAM（L4 会话有 56.8 GB，够）。
+脚本：`scripts/comfy_wananimate2_cache.py`，成片：`wananim2_mycat_real_upright_s30cache.mp4`。
+
+**但步数不是「自然度」的解**：30 步版与 20 步版观感几乎一样，运动帧差 1.72 vs 1.74。
+加步数只改了细节，没改「动作幅度小、略显僵」这件事。
+
+### 4.6 Colab 会话寿命是硬约束（实测）
+
+L4 会话从创建起 **≈36 分钟**被回收（正在跑任务也一样，`No active sessions found`、隧道 530、`/content` 清空）。
+所以一条任务必须在「剩余寿命」内完成：装环境 3–5 分钟（克隆 + pip + 下权重 1–2 分钟）后只剩 ~30 分钟
+→ 20 步（16 分钟）可以，30 步无缓存（24 分钟）会来不及。
+→ 想跑 30 步就上 `WanAnimate2Cache`（920 秒）；或者拆成多个 20 步的短任务跑完立刻下载。
+
 ## 5. 真猫照片要「直立化」：Flux Kontext
 
 直接拿真猫照片（趴着）做参考图 → **糊片**（`images/03_direct_realcat_fail_grid.png`）。
@@ -157,7 +180,7 @@ Prompt：
 
 ## 6. 踩坑记录（都是真金白银踩出来的）
 
-1. **Colab 会话会被回收**（实测空闲 30–60 分钟后 `No active sessions found`，`/content` 全部清空）→
+1. **Colab 会话会被回收**（实测从创建起 ≈36 分钟，任务正在跑也会被回收；`No active sessions found`、`/content` 全部清空）→
    关键产物及时下载，模型权重可以重下（1–2 分钟）；每次重建环境约 3–5 分钟。
 2. **`colab exec` 的 WebSocket 经常卡住/断**（30 秒无输出超时；`--timeout` 可调）；
    传大文件走 Jupyter contents API 的 PUT（路径要带 `content/` 前缀，否则 500）。
@@ -194,6 +217,7 @@ scripts/
   comfy_api_t2i.py          SDXL 文生图（POST /prompt → /history → /view）
   comfy_kontext_upright.py  Flux Kontext：真猫照片 → 直立全身照
   comfy_wananimate2.py      WanAnimate2ToVideo：参考图 + 骨架 → 动作迁移成片
+  comfy_wananimate2_cache.py 同上 + WanAnimate2Cache（30 步 920 秒）
   crop_follow.py            PIL 逐帧跟踪左右舞者 → 640×720 跟随裁切
   compose_final.py          合成：擦白模 → u2net 抠像贴回（需 rembg）
 workflows/
@@ -201,7 +225,8 @@ workflows/
   flux_kontext_upright.json
   wananimate2_to_video.json
 images/                     对比图（见上面「先看结果」）
-wananim2_mycat_real_upright.mp4   真实产物
+wananim2_mycat_real_upright.mp4         真实产物（20 步）
+wananim2_mycat_real_upright_s30cache.mp4 真实产物（30 步 + Cache）
 ```
 
 用法举例（改掉 `BASE` 为你自己的 tunnel 地址）：
@@ -220,7 +245,8 @@ python scripts/comfy_api_t2i.py https://<your-tunnel>.trycloudflare.com "a cat s
 - L4 上 int8 生成一条要 16 分钟；「像不像自己的猫」达标了，但**画面自然度**还有提升空间（动作幅度小、偶有糊边）。
   下一步实验方向：steps 30、换 seed、调 `pose_strength` / `reference_image_strength`。
 - 只跑了左舞者（狸花猫），双猫（右舞者 + 橘猫）还没合成回原片。
-- 20 步版本已出片；30 步对比版在跑。
+- steps 30 + WanAnimate2Cache 已跑完（920 秒）：和 20 步观感一致，**步数不是自然度瓶颈**。
+  「不自然」更可能来自骨架动作幅度小 / int8 权重，下一步可以试换 seed、调 pose_strength、换蒸馏权重。
 
 ---
 
