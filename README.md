@@ -157,8 +157,9 @@ Wan2.2 官方仓库的 `wan/modules/animate/preprocess/preprocess_data.py`（ViT
 | seed | 耗时 | 运动帧差 | 观感 |
 |---|---|---|---|
 | 42 | 984 s（无缓存） | 1.74 | 站桩、小幅挥手、偏僵 |
-| **7** | 662 s（Cache） | **3.48** | 手臂张开、嘴会张、明显更有活力 |
-| 123 | — | — | 跑到 507 s 时被会话回收掐掉，没拿到 |
+| **7** | 662 s（Cache） | **3.48** | 手臂张开、嘴会张、干净 —— 综合最好 |
+| 123 | 641 s（Cache） | 3.70 | 动作最大，但部分帧运动模糊、发虚 |
+| 2025 | 639 s（Cache） | 2.55 | 中等幅度，较自然 |
 
 **换 seed 导致的运动量差异（2 倍）远大于 20→30 步的变化（1.72 vs 1.74）。**
 想「更自然」：多刷几个 seed 挑片，比加步数划算。脚本 `scripts/comfy_wananimate2_cache_param.py` 支持
@@ -266,7 +267,8 @@ python scripts/comfy_api_t2i.py https://<your-tunnel>.trycloudflare.com "a cat s
 - steps 30 + WanAnimate2Cache 已跑完（920 秒）：和 20 步观感一致，**步数不是自然度瓶颈**。
 - **seed 7（Cache，662 秒）运动量翻倍（3.48 vs 1.74）**，观感更有活力 → 下一步多刷 seed 挑片，
   或调 `pose_strength` / `reference_image_strength`（脚本参数已留好）。
-- seed 123 的对照跑到 507 秒被会话回收掐掉；每次重建后能跑 1–2 条 20 步（Cache）。
+- seed 123 / 2025 后续都跑完了（641 s / 639 s）；综合看 seed 7 最好。
+- 每次重建会话能跑 1–2 条 20 步（Cache 版约 640–660 秒一条）。
 
 ---
 
